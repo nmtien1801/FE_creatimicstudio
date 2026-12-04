@@ -16,6 +16,7 @@ import { toast } from "react-toastify";
 import { useSelector, useDispatch } from "react-redux";
 import { slug } from "../../utils/constants.js";
 import { setSearchResults } from "../../redux/productSlice.js";
+import ImageLoader from "../FormFields/ImageLoader.jsx";
 
 const normalizeSearchText = (value) =>
   String(value ?? "")
@@ -110,6 +111,7 @@ export default function Header({
 
   const matchingProducts = getMatchingProducts(ProductDropdown, searchQuery);
   const filteredSuggestions = matchingProducts.slice(0, 8);
+  console.log('sssssss ', filteredSuggestions);
 
   // =========================================================
   // CLICK OUTSIDE
@@ -588,11 +590,10 @@ export default function Header({
                               }
                             `}
                           >
-                            {item.ProductImages?.[0]?.image ? (
-                              <img
-                                src={item.ProductImages[0].image}
-                                alt={item.name}
-                                className="h-12 w-12 shrink-0 rounded-lg border border-gray-200 object-cover"
+                            {item?.image ? (
+                              <ImageLoader
+                                imagePath={item.image}
+                                className="h-12 w-12 shrink-0 rounded-lg border border-gray-200 object-contain"
                               />
                             ) : (
                               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-gray-100">
