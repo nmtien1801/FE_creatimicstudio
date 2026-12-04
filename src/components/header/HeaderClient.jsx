@@ -17,6 +17,51 @@ import { useSelector, useDispatch } from "react-redux";
 import { slug } from "../../utils/constants.js";
 import { setSearchResults } from "../../redux/productSlice.js";
 
+const normalizeSearchText = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const getMatchingProducts = (products, query) => {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery || !Array.isArray(products)) return [];
+
+  const queryTokens = normalizedQuery.split(/\s+/);
+
+  return products
+    .map((product, index) => {
+      if (!product) return null;
+
+      const name = normalizeSearchText(product.name);
+      const code = normalizeSearchText(product.maSP);
+      const searchableText = `${name} ${code}`;
+      const containsQuery = searchableText.includes(normalizedQuery);
+      const containsAllTokens = queryTokens.every((token) =>
+        searchableText.includes(token)
+      );
+
+      if (!containsQuery && !containsAllTokens) return null;
+
+      let score = containsAllTokens ? 1 : 0;
+      if (name === normalizedQuery || code === normalizedQuery) score = 4;
+      else if (
+        name.startsWith(normalizedQuery) ||
+        code.startsWith(normalizedQuery)
+      ) {
+        score = 3;
+      } else if (containsQuery) score = 2;
+
+      return { product, index, score };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ product }) => product);
+};
+
 export default function Header({
   categories,
   isMobileMenuOpen,
@@ -63,9 +108,8 @@ export default function Header({
   // SEARCH SUGGESTION
   // =========================================================
 
-  const filteredSuggestions = ProductDropdown?.filter((item) =>
-    item.name?.toLowerCase().includes(searchQuery.toLowerCase())
-  ).slice(0, 8);
+  const matchingProducts = getMatchingProducts(ProductDropdown, searchQuery);
+  const filteredSuggestions = matchingProducts.slice(0, 8);
 
   // =========================================================
   // CLICK OUTSIDE
@@ -99,23 +143,23 @@ export default function Header({
       return;
     }
 
-    const query = searchQuery.toLowerCase().trim();
+    const query = normalizeSearchText(searchQuery);
+    if (!query) {
+      toast.warning("Vui lòng nhập từ khóa!");
+      return;
+    }
 
     const exactMatch = ProductDropdown?.find((p) => {
-      const matchMaSP = p.maSP?.toLowerCase() === query;
-      const matchName = p.name?.toLowerCase() === query;
+      if (!p) return false;
+      const matchMaSP = normalizeSearchText(p.maSP) === query;
+      const matchName = normalizeSearchText(p.name) === query;
       return matchMaSP || matchName;
     });
 
     if (exactMatch) {
       navigate(`/${slug(exactMatch.name)}/all/${exactMatch.id}`);
     } else {
-      const matchedProducts =
-        ProductDropdown?.filter((item) =>
-          item.name?.toLowerCase().includes(searchQuery.toLowerCase())
-        ) || [];
-
-      dispatch(setSearchResults(matchedProducts));
+      dispatch(setSearchResults(matchingProducts));
 
       navigate("/san-pham/all/all?search=true");
     }
@@ -133,7 +177,7 @@ export default function Header({
     setShowSuggestions(false);
     setHighlightedIndex(-1);
 
-    navigate(`/${slug(item.name)}/all/${item.id}`);
+    navigate(`/san-pham/${item.id}`);
   };
 
   // =========================================================

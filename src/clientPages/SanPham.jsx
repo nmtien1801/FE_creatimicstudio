@@ -377,11 +377,11 @@ export default function SanPham() {
         }
     };
 
-    const fetchProducts = async (page = 1) => {
+    const fetchProducts = async (page = 1, searchMode = isSearchMode) => {
         setLoading(true);
         try {
-            if (isSearchMode && searchResults && searchResults.length > 0) {
-                setProducts(searchResults);
+            if (searchMode) {
+                setProducts(searchResults || []);
                 setTotalPages(1);
                 setCurrentPage(1);
             } else {
@@ -409,7 +409,7 @@ export default function SanPham() {
     useEffect(() => {
         const isSearch = searchParams.get('search') === 'true';
         setIsSearchMode(isSearch);
-        fetchProducts(1);
+        fetchProducts(1, isSearch);
     }, [targetCategoryId, filters.priceRange, searchParams, searchResults]);
 
     const handleFilterChange = (key, value) => {

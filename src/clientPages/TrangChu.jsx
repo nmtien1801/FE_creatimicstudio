@@ -202,7 +202,6 @@ export default function TrangChu() {
     const [phuKien, setPhuKien] = useState([]);
     const [soundcard, setSoundcard] = useState([]);
     const [isHovered, setIsHovered] = useState(false);
-    console.log('sssssss ', PostList);
 
     const toneCarouselRef = useRef(null);
 
