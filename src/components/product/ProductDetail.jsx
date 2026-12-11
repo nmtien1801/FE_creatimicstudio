@@ -24,6 +24,8 @@ import {
 
 const MAX_REVIEW_IMAGES = 5;
 const MAX_REVIEW_IMAGE_SIZE = 5 * 1024 * 1024;
+const getApprovedReviews = (reviews) =>
+    Array.isArray(reviews) ? reviews.filter((review) => review?.isApproved === true) : [];
 
 // Hàm tự động nhận diện và chuyển đổi link YouTube thành khung video <iframe>
 const parseYouTubeEmbed = (htmlContent, defaultText = '<p>Đang cập nhật nội dung...</p>') => {
@@ -224,7 +226,7 @@ const ProductDetail = () => {
                     throw new Error(response?.EM || "Không thể tải đánh giá sản phẩm.");
                 }
                 if (isActive) {
-                    setReviews(response.DT.reviews || []);
+                    setReviews(getApprovedReviews(response.DT.reviews));
                     setReviewSummary(response.DT.summary || { averageRating: 0, totalReviews: 0 });
                     setReviewsPage(1);
                 }
@@ -351,7 +353,7 @@ const ProductDetail = () => {
             try {
                 const res = await ApiReview.getProductReviewsApi(id_product, { page: 1, limit: 20 });
                 if (res?.EC !== 0 || !res?.DT) throw new Error(res?.EM);
-                setReviews(res.DT.reviews || []);
+                setReviews(getApprovedReviews(res.DT.reviews));
                 setReviewSummary(res.DT.summary || { averageRating: 0, totalReviews: 0 });
                 setReviewsPage(1);
                 setReviewsError("");
@@ -378,7 +380,7 @@ const ProductDetail = () => {
             }
             setReviews((currentReviews) => [
                 ...currentReviews,
-                ...response.DT.reviews.filter(
+                ...getApprovedReviews(response.DT.reviews).filter(
                     (review) => !currentReviews.some((currentReview) => currentReview.id === review.id),
                 ),
             ]);

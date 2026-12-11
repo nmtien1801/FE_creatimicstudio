@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search, Star, Trash2 } from "lucide-react";
+import { CheckCircle2, RefreshCw, Search, Star, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import ApiProduct from "../../apis/ApiProduct";
 import ApiReview from "../../apis/ApiReview";
@@ -23,12 +23,14 @@ export default function ProductReviews() {
   const [productId, setProductId] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [ratingFilter, setRatingFilter] = useState("");
+  const [approvalFilter, setApprovalFilter] = useState("");
   const [reviews, setReviews] = useState([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [deletingReviewId, setDeletingReviewId] = useState(null);
+  const [approvingReviewId, setApprovingReviewId] = useState(null);
   const [loadError, setLoadError] = useState("");
 
   const fetchProducts = useCallback(async () => {
@@ -55,6 +57,7 @@ export default function ProductReviews() {
         page,
         limit: PAGE_SIZE,
         ...(productId ? { productId } : {}),
+        ...(approvalFilter ? { status: approvalFilter } : {}),
       });
       if (response?.EC !== 0 || !Array.isArray(response.DT?.reviews)) {
         throw new Error(response?.EM || "Không thể tải danh sách đánh giá.");
@@ -67,7 +70,7 @@ export default function ProductReviews() {
     } finally {
       setLoadingReviews(false);
     }
-  }, [page, productId]);
+  }, [page, productId, approvalFilter]);
 
   useEffect(() => {
     fetchProducts();
@@ -121,6 +124,37 @@ export default function ProductReviews() {
     }
   };
 
+  const handleApproveReview = async (review) => {
+    setApprovingReviewId(review.id);
+    try {
+      const response = await ApiReview.approveReviewAdminApi(review.id);
+      if (response?.EC !== 0) {
+        throw new Error(response?.EM || "Không thể chấp nhận đánh giá.");
+      }
+
+      toast.success(response.EM || "Chấp nhận đánh giá thành công.");
+      if (approvalFilter === "pending") {
+        setReviews((currentReviews) =>
+          currentReviews.filter((currentReview) => currentReview.id !== review.id),
+        );
+        setTotal((currentTotal) => Math.max(0, currentTotal - 1));
+      } else {
+        setReviews((currentReviews) =>
+          currentReviews.map((currentReview) =>
+            currentReview.id === review.id
+              ? { ...currentReview, isApproved: true }
+              : currentReview,
+          ),
+        );
+      }
+    } catch (error) {
+      console.error("Lỗi chấp nhận đánh giá:", error);
+      toast.error(getErrorMessage(error, "Không thể chấp nhận đánh giá."));
+    } finally {
+      setApprovingReviewId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-4 sm:p-8">
       <div className="mx-auto max-w-7xl">
@@ -144,7 +178,7 @@ export default function ProductReviews() {
         </div>
 
         <section className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-4">
             <label className="text-sm font-medium text-gray-700">
               Sản phẩm
               <select
@@ -162,6 +196,22 @@ export default function ProductReviews() {
                     {product.name}
                   </option>
                 ))}
+              </select>
+            </label>
+
+            <label className="text-sm font-medium text-gray-700">
+              Trạng thái duyệt
+              <select
+                value={approvalFilter}
+                onChange={(event) => {
+                  setPage(1);
+                  setApprovalFilter(event.target.value);
+                }}
+                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="pending">Chờ duyệt</option>
+                <option value="approved">Đã duyệt</option>
               </select>
             </label>
 
@@ -209,21 +259,22 @@ export default function ProductReviews() {
                   <th className="px-5 py-3">Đánh giá</th>
                   <th className="px-5 py-3">Nhận xét</th>
                   <th className="px-5 py-3">Thời gian</th>
+                  <th className="px-5 py-3">Trạng thái</th>
                   <th className="px-5 py-3 text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {loadingReviews ? (
-                  <tr><td colSpan="6" className="px-5 py-10 text-center text-gray-500">Đang tải đánh giá...</td></tr>
+                  <tr><td colSpan="7" className="px-5 py-10 text-center text-gray-500">Đang tải đánh giá...</td></tr>
                 ) : loadError ? (
                   <tr>
-                    <td colSpan="6" className="px-5 py-10 text-center text-rose-600">
+                    <td colSpan="7" className="px-5 py-10 text-center text-rose-600">
                       {loadError}
                       <button type="button" onClick={fetchReviews} className="ml-2 font-semibold underline">Thử lại</button>
                     </td>
                   </tr>
                 ) : filteredReviews.length === 0 ? (
-                  <tr><td colSpan="6" className="px-5 py-10 text-center text-gray-500">Không có đánh giá phù hợp.</td></tr>
+                  <tr><td colSpan="7" className="px-5 py-10 text-center text-gray-500">Không có đánh giá phù hợp.</td></tr>
                 ) : filteredReviews.map((review) => (
                   <tr key={review.id} className="align-top hover:bg-gray-50">
                     <td className="px-5 py-4 font-medium text-gray-800">{review.user?.userName || "Người dùng"}</td>
@@ -250,11 +301,32 @@ export default function ProductReviews() {
                       )}
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-gray-500">{formatDate(review.createdAt)}</td>
+                    <td className="px-5 py-4">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        review.isApproved
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-amber-50 text-amber-700"
+                      }`}>
+                        {review.isApproved ? "Đã duyệt" : "Chờ duyệt"}
+                      </span>
+                    </td>
                     <td className="px-5 py-4 text-center">
+                      {!review.isApproved && (
+                        <button
+                          type="button"
+                          onClick={() => handleApproveReview(review)}
+                          disabled={approvingReviewId !== null || deletingReviewId !== null}
+                          title="Chấp nhận đánh giá"
+                          aria-label={`Chấp nhận đánh giá của ${review.user?.userName || "khách hàng"}`}
+                          className="mr-1 rounded-lg p-2 text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={17} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDeleteReview(review)}
-                        disabled={deletingReviewId !== null}
+                        disabled={deletingReviewId !== null || approvingReviewId !== null}
                         title="Xóa đánh giá"
                         aria-label={`Xóa đánh giá của ${review.user?.userName || "người dùng"}`}
                         className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"

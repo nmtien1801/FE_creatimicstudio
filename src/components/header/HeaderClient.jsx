@@ -111,7 +111,6 @@ export default function Header({
 
   const matchingProducts = getMatchingProducts(ProductDropdown, searchQuery);
   const filteredSuggestions = matchingProducts.slice(0, 8);
-  console.log('sssssss ', filteredSuggestions);
 
   // =========================================================
   // CLICK OUTSIDE
