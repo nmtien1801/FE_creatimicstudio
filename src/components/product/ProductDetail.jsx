@@ -329,38 +329,36 @@ const ProductDetail = () => {
 
     const handleSubmitReview = async (event) => {
         event.preventDefault();
-        if (!reviewEligibility?.canReview || reviewEligibility?.review || reviewImagesUploading) return;
+        if (!userInfo?.id || reviewSaving || reviewImagesUploading || !reviewComment.trim()) return;
 
         setReviewSaving(true);
         try {
             const response = await ApiReview.saveProductReviewApi(id_product, {
                 rating: reviewRating,
-                comment: reviewComment,
+                comment: reviewComment.trim(),
                 images: reviewImages,
             });
             if (response?.EC !== 0 || !response?.DT) {
                 throw new Error(response?.EM || "Không thể gửi đánh giá.");
             }
 
-            setReviewEligibility((current) => ({ ...current, review: response.DT }));
-            setReviewImages(Array.isArray(response.DT.images) ? response.DT.images : []);
-            toast.success(response.EM);
+            toast.success(response.EM || "Đã gửi đánh giá.");
+            // Xóa form để có thể gửi tiếp
+            setReviewRating(5);
+            setReviewComment("");
+            setReviewImages([]);
+
             try {
-                const reviewsResponse = await ApiReview.getProductReviewsApi(id_product, { page: 1, limit: 20 });
-                if (reviewsResponse?.EC === 0 && reviewsResponse.DT) {
-                    setReviews(reviewsResponse.DT.reviews || []);
-                    setReviewSummary(reviewsResponse.DT.summary || { averageRating: 0, totalReviews: 0 });
-                    setReviewsPage(1);
-                    setReviewsError("");
-                } else {
-                    throw new Error(reviewsResponse?.EM || "Không thể làm mới danh sách đánh giá.");
-                }
-            } catch (refreshError) {
-                console.error("Đánh giá đã lưu nhưng tải lại danh sách thất bại:", refreshError);
+                const res = await ApiReview.getProductReviewsApi(id_product, { page: 1, limit: 20 });
+                if (res?.EC !== 0 || !res?.DT) throw new Error(res?.EM);
+                setReviews(res.DT.reviews || []);
+                setReviewSummary(res.DT.summary || { averageRating: 0, totalReviews: 0 });
+                setReviewsPage(1);
+                setReviewsError("");
+            } catch {
                 toast.warning("Đánh giá đã lưu, nhưng chưa thể làm mới danh sách.");
             }
         } catch (error) {
-            console.error("Lỗi gửi đánh giá sản phẩm:", error);
             toast.error(error.response?.data?.EM || error.message || "Không thể gửi đánh giá.");
         } finally {
             setReviewSaving(false);
@@ -743,34 +741,66 @@ const ProductDetail = () => {
                             ĐÁNH GIÁ KHÁCH HÀNG
                         </h2>
 
-                        {reviewEligibility?.canReview && !reviewEligibility?.review && (
-                            <form onSubmit={handleSubmitReview} className="mb-8 rounded-xl border border-orange-100 bg-orange-50/50 p-4 sm:p-5">
-                                <h3 className="font-semibold text-gray-800">
-                                    Chia sẻ trải nghiệm sản phẩm
-                                </h3>
-                                {/* ... giữ nguyên phần chọn sao, textarea, upload ảnh ... */}
-                                <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                                    <span className="text-xs text-gray-500">{reviewComment.length}/2000 ký tự</span>
-                                    <button
-                                        type="submit"
-                                        disabled={reviewSaving || reviewImagesUploading || !reviewComment.trim()}
-                                        className="rounded-lg bg-[#ed792f] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#d86620] disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        {reviewSaving ? "Đang gửi..." : "Gửi đánh giá"}
-                                    </button>
-                                </div>
-                            </form>
-                        )}
+                        {userInfo?.id ? (
+    <form onSubmit={handleSubmitReview} className="mb-8 rounded-xl border border-orange-100 bg-orange-50/50 p-4 sm:p-5">
+        <h3 className="font-semibold text-gray-800">Chia sẻ trải nghiệm sản phẩm</h3>
 
-                        {!reviewEligibilityLoading && (!reviewEligibility?.canReview || reviewEligibility?.review) && (
-                            <p className="mb-6 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-                                {!userInfo?.id
-                                    ? "Đăng nhập để gửi đánh giá sản phẩm."
-                                    : reviewEligibility?.review
-                                        ? "Bạn đã đánh giá sản phẩm này."
-                                        : reviewEligibility?.error || "Bạn chưa đủ điều kiện đánh giá sản phẩm này."}
-                            </p>
-                        )}
+        <div className="my-3 flex gap-1 text-amber-500">
+            {[1, 2, 3, 4, 5].map((star) => (
+                <button key={star} type="button" onClick={() => setReviewRating(star)} aria-label={`${star} sao`}>
+                    <Star size={24} fill={star <= reviewRating ? "currentColor" : "none"} />
+                </button>
+            ))}
+        </div>
+
+        <textarea
+            value={reviewComment}
+            onChange={(e) => setReviewComment(e.target.value)}
+            maxLength={2000}
+            rows={4}
+            placeholder="Nhập nội dung đánh giá..."
+            className="w-full rounded-lg border border-gray-200 bg-white p-3 text-sm focus:border-[#ed792f] focus:outline-none"
+        />
+
+        <div className="mt-3 flex flex-wrap gap-2">
+            {reviewImages.map((image, index) => (
+                <div key={`${image}-${index}`} className="relative">
+                    <ImageLoader imagePath={image} alt={`Ảnh ${index + 1}`} className="h-20 w-20 rounded-lg border object-cover" />
+                    <button
+                        type="button"
+                        onClick={() => setReviewImages((list) => list.filter((_, i) => i !== index))}
+                        className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
+                        aria-label="Xóa ảnh"
+                    >
+                        <X size={12} />
+                    </button>
+                </div>
+            ))}
+            {reviewImages.length < MAX_REVIEW_IMAGES && (
+                <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white text-xs text-gray-500">
+                    <ImagePlus size={20} />
+                    {reviewImagesUploading ? "Đang tải..." : "Thêm ảnh"}
+                    <input type="file" accept="image/*" multiple hidden disabled={reviewImagesUploading} onChange={handleReviewImagesChange} />
+                </label>
+            )}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-gray-500">{reviewComment.length}/2000 ký tự</span>
+            <button
+                type="submit"
+                disabled={reviewSaving || reviewImagesUploading || !reviewComment.trim()}
+                className="rounded-lg bg-[#ed792f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d86620] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+                {reviewSaving ? "Đang gửi..." : "Gửi đánh giá"}
+            </button>
+        </div>
+    </form>
+) : (
+    <p className="mb-6 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+        Đăng nhập để gửi đánh giá sản phẩm.
+    </p>
+)}
 
                         {reviewsLoading ? (
                             <p className="py-6 text-center text-sm text-gray-500">Đang tải đánh giá...</p>
