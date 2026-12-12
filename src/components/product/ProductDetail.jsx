@@ -99,18 +99,7 @@ const ProductDetail = () => {
     const [reviewsError, setReviewsError] = useState("");
     const [isLoadingProduct, setIsLoadingProduct] = useState(true);
     const [productError, setProductError] = useState("");
-    const [selectedAccessoryIds, setSelectedAccessoryIds] = useState([]);
-
-    const selectedAccessories = useMemo(
-        () =>
-            (product.accessoryProducts || []).filter((accessory) =>
-                selectedAccessoryIds.includes(String(accessory.id)),
-            ),
-        [product.accessoryProducts, selectedAccessoryIds],
-    );
-    const displayedPrice =
-        (Number(product.price) || 0) +
-        selectedAccessories.reduce((total, accessory) => total + (Number(accessory.price) || 0), 0);
+    const displayedPrice = Number(product.price) || 0;
 
     // Tối ưu xử lý HTML nội dung với useMemo
     const parsedDetail = useMemo(() => {
@@ -127,10 +116,6 @@ const ProductDetail = () => {
         const fetchDetail = async () => {
             setIsLoadingProduct(true);
             setProductError("");
-            setProduct({});
-            setSelectedAccessoryIds([]);
-            setAllImages([]);
-            setSelectedImage(null);
 
             try {
                 const res = await ApiProduct.getProductByIdApi(id_product);
@@ -150,17 +135,15 @@ const ProductDetail = () => {
                 }
                 if (!isActive) return;
 
-                setProduct(res.DT);
-                setSelectedImage(mainPreviewUrl);
-
                 const list = [];
                 if (res.DT.image) {
-                    list.push({
-                        id: 'main-img',
-                        raw: res.DT.image,
-                        previewUrl: mainPreviewUrl
-                    });
+                    list.push({ id: 'main-img', raw: res.DT.image, previewUrl: mainPreviewUrl });
                 }
+
+                setProduct(res.DT);
+                setSelectedImage(mainPreviewUrl || null);
+                setAllImages([...list]); // hiện ngay ảnh chính, ảnh phụ bổ sung sau
+                setQuantity(1);          // tránh giữ số lượng của sản phẩm trước
 
                 setIsLoadingImages(true);
                 try {
@@ -414,13 +397,6 @@ const ProductDetail = () => {
                 image: typeof product.image === 'string' ? product.image : (selectedImage || ""),
                 quantity,
             },
-            ...selectedAccessories.map((accessory) => ({
-                id: String(accessory.id),
-                name: String(accessory.name || ""),
-                price: Number(accessory.price) || 0,
-                image: accessory.image || "",
-                quantity,
-            })),
         ];
 
         try {
@@ -449,19 +425,12 @@ const ProductDetail = () => {
                         image: typeof product.image === 'string' ? product.image : (selectedImage || ""),
                         quantity,
                     },
-                    ...selectedAccessories.map((accessory) => ({
-                        id: String(accessory.id),
-                        name: String(accessory.name || ""),
-                        price: Number(accessory.price) || 0,
-                        image: accessory.image || "",
-                        quantity,
-                    })),
                 ],
             },
         });
     };
 
-    if (isLoadingProduct) {
+    if (isLoadingProduct && Object.keys(product).length === 0) {
         return (
             <div className="flex items-center justify-center min-h-[500px]">
                 <p className="text-base text-gray-500 font-medium">Đang tải chi tiết sản phẩm...</p>
@@ -571,7 +540,7 @@ const ProductDetail = () => {
                                         {displayedPrice.toLocaleString('vi-VN')}₫
                                     </span>
                                     <span className="text-xs font-medium text-gray-400">
-                                        {selectedAccessories.length > 0 ? 'Giá gồm sản phẩm phụ đã chọn' : 'Giá niêm yết chính hãng'}
+                                        Giá niêm yết chính hãng
                                     </span>
                                 </div>
 
@@ -607,41 +576,28 @@ const ProductDetail = () => {
 
                                     {Array.isArray(product.accessoryProducts) && product.accessoryProducts.length > 0 && (
                                         <div className="flex items-start gap-6">
-                                            <span className="w-28 shrink-0 pt-1 text-gray-500 font-medium">Sản phẩm phụ</span>
+                                            <span className="w-28 shrink-0 pt-1 text-gray-500 font-medium">Sản phẩm tương tự</span>
                                             <div className="flex-1 space-y-2">
-                                                {product.accessoryProducts.map((accessory) => {
-                                                    const accessoryId = String(accessory.id);
-                                                    return (
-                                                        <label
-                                                            key={accessory.id}
-                                                            className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 transition hover:border-[#ed792f]/60"
-                                                        >
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selectedAccessoryIds.includes(accessoryId)}
-                                                                onChange={(event) => {
-                                                                    setSelectedAccessoryIds((currentIds) =>
-                                                                        event.target.checked
-                                                                            ? [...currentIds, accessoryId]
-                                                                            : currentIds.filter((id) => id !== accessoryId),
-                                                                    );
-                                                                }}
-                                                                className="h-4 w-4 accent-[#ed792f]"
-                                                            />
-                                                            <ImageLoader
-                                                                imagePath={accessory.image}
-                                                                alt={accessory.name}
-                                                                className="h-12 w-12 rounded-md border border-gray-100 bg-white object-contain"
-                                                            />
-                                                            <span className="flex-1 text-sm font-medium text-gray-700">
-                                                                {accessory.name}
-                                                            </span>
-                                                            <span className="text-sm font-semibold text-[#ed792f]">
-                                                                +{(Number(accessory.price) || 0).toLocaleString('vi-VN')}₫
-                                                            </span>
-                                                        </label>
-                                                    );
-                                                })}
+                                                {product.accessoryProducts.map((accessory) => (
+                                                    <button
+                                                        key={accessory.id}
+                                                        type="button"
+                                                        onClick={() => navigate(`/san-pham/${accessory.id}`)}
+                                                        className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 text-left transition hover:border-[#ed792f]/60 hover:bg-orange-50"
+                                                    >
+                                                        <ImageLoader
+                                                            imagePath={accessory.image}
+                                                            alt={accessory.name}
+                                                            className="h-12 w-12 rounded-md border border-gray-100 bg-white object-contain"
+                                                        />
+                                                        <span className="flex-1 text-sm font-medium text-gray-700">
+                                                            {accessory.name}
+                                                        </span>
+                                                        <span className="text-sm font-semibold text-[#ed792f]">
+                                                            {(Number(accessory.price) || 0).toLocaleString('vi-VN')}₫
+                                                        </span>
+                                                    </button>
+                                                ))}
                                             </div>
                                         </div>
                                     )}
@@ -744,65 +700,65 @@ const ProductDetail = () => {
                         </h2>
 
                         {userInfo?.id ? (
-    <form onSubmit={handleSubmitReview} className="mb-8 rounded-xl border border-orange-100 bg-orange-50/50 p-4 sm:p-5">
-        <h3 className="font-semibold text-gray-800">Chia sẻ trải nghiệm sản phẩm</h3>
+                            <form onSubmit={handleSubmitReview} className="mb-8 rounded-xl border border-orange-100 bg-orange-50/50 p-4 sm:p-5">
+                                <h3 className="font-semibold text-gray-800">Chia sẻ trải nghiệm sản phẩm</h3>
 
-        <div className="my-3 flex gap-1 text-amber-500">
-            {[1, 2, 3, 4, 5].map((star) => (
-                <button key={star} type="button" onClick={() => setReviewRating(star)} aria-label={`${star} sao`}>
-                    <Star size={24} fill={star <= reviewRating ? "currentColor" : "none"} />
-                </button>
-            ))}
-        </div>
+                                <div className="my-3 flex gap-1 text-amber-500">
+                                    {[1, 2, 3, 4, 5].map((star) => (
+                                        <button key={star} type="button" onClick={() => setReviewRating(star)} aria-label={`${star} sao`}>
+                                            <Star size={24} fill={star <= reviewRating ? "currentColor" : "none"} />
+                                        </button>
+                                    ))}
+                                </div>
 
-        <textarea
-            value={reviewComment}
-            onChange={(e) => setReviewComment(e.target.value)}
-            maxLength={2000}
-            rows={4}
-            placeholder="Nhập nội dung đánh giá..."
-            className="w-full rounded-lg border border-gray-200 bg-white p-3 text-sm focus:border-[#ed792f] focus:outline-none"
-        />
+                                <textarea
+                                    value={reviewComment}
+                                    onChange={(e) => setReviewComment(e.target.value)}
+                                    maxLength={2000}
+                                    rows={4}
+                                    placeholder="Nhập nội dung đánh giá..."
+                                    className="w-full rounded-lg border border-gray-200 bg-white p-3 text-sm focus:border-[#ed792f] focus:outline-none"
+                                />
 
-        <div className="mt-3 flex flex-wrap gap-2">
-            {reviewImages.map((image, index) => (
-                <div key={`${image}-${index}`} className="relative">
-                    <ImageLoader imagePath={image} alt={`Ảnh ${index + 1}`} className="h-20 w-20 rounded-lg border object-cover" />
-                    <button
-                        type="button"
-                        onClick={() => setReviewImages((list) => list.filter((_, i) => i !== index))}
-                        className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
-                        aria-label="Xóa ảnh"
-                    >
-                        <X size={12} />
-                    </button>
-                </div>
-            ))}
-            {reviewImages.length < MAX_REVIEW_IMAGES && (
-                <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white text-xs text-gray-500">
-                    <ImagePlus size={20} />
-                    {reviewImagesUploading ? "Đang tải..." : "Thêm ảnh"}
-                    <input type="file" accept="image/*" multiple hidden disabled={reviewImagesUploading} onChange={handleReviewImagesChange} />
-                </label>
-            )}
-        </div>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {reviewImages.map((image, index) => (
+                                        <div key={`${image}-${index}`} className="relative">
+                                            <ImageLoader imagePath={image} alt={`Ảnh ${index + 1}`} className="h-20 w-20 rounded-lg border object-cover" />
+                                            <button
+                                                type="button"
+                                                onClick={() => setReviewImages((list) => list.filter((_, i) => i !== index))}
+                                                className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
+                                                aria-label="Xóa ảnh"
+                                            >
+                                                <X size={12} />
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {reviewImages.length < MAX_REVIEW_IMAGES && (
+                                        <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white text-xs text-gray-500">
+                                            <ImagePlus size={20} />
+                                            {reviewImagesUploading ? "Đang tải..." : "Thêm ảnh"}
+                                            <input type="file" accept="image/*" multiple hidden disabled={reviewImagesUploading} onChange={handleReviewImagesChange} />
+                                        </label>
+                                    )}
+                                </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-gray-500">{reviewComment.length}/2000 ký tự</span>
-            <button
-                type="submit"
-                disabled={reviewSaving || reviewImagesUploading || !reviewComment.trim()}
-                className="rounded-lg bg-[#ed792f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d86620] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-                {reviewSaving ? "Đang gửi..." : "Gửi đánh giá"}
-            </button>
-        </div>
-    </form>
-) : (
-    <p className="mb-6 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-        Đăng nhập để gửi đánh giá sản phẩm.
-    </p>
-)}
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                                    <span className="text-xs text-gray-500">{reviewComment.length}/2000 ký tự</span>
+                                    <button
+                                        type="submit"
+                                        disabled={reviewSaving || reviewImagesUploading || !reviewComment.trim()}
+                                        className="rounded-lg bg-[#ed792f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d86620] disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {reviewSaving ? "Đang gửi..." : "Gửi đánh giá"}
+                                    </button>
+                                </div>
+                            </form>
+                        ) : (
+                            <p className="mb-6 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+                                Đăng nhập để gửi đánh giá sản phẩm.
+                            </p>
+                        )}
 
                         {reviewsLoading ? (
                             <p className="py-6 text-center text-sm text-gray-500">Đang tải đánh giá...</p>
